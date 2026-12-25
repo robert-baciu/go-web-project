@@ -3,14 +3,26 @@ services:
     build: .
     environment:
       DB_PATH: /bitswap/data/bitswap.db
+      JWT_SECRET: ${JWT_SECRET}
+    networks:
+      - bitswap-net
     volumes:
       - ./docker/data:/bitswap/data
 
   nginx:
+    depends_on:
+      - bitswap
     image: nginx:1.30-alpine
+    networks:
+      - bitswap-net
     ports:
       - "8080:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      - bitswap
+
+networks:
+  bitswap-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.0.0.0/8
