@@ -1,17 +1,19 @@
 info:
-  name: login
+  name: Listing-Create
   type: http
-  seq: 2
+  seq: 7
 
 http:
   method: POST
-  url: "{{baseUrl}}/auth/login"
+  url: "{{baseUrl}}/listings"
   body:
     type: json
     data: |-
       {
-        "email": "andreirusu@example.com",
-        "password": "andreietare123!"
+        "title": "Placă dezvoltare ESP32",
+        "description": "Am adus-o pe vapor din China vărule. E moca",
+        "price": 0,
+        "condition": "used"
       }
   auth: inherit
 

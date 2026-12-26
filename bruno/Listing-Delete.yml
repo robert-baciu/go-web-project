@@ -1,0 +1,20 @@
+info:
+  name: Listing-Delete
+  type: http
+  seq: 9
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/listings/:id"
+  params:
+    - name: id
+      value: "11"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

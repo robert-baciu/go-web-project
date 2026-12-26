@@ -1,20 +1,26 @@
 info:
-  name: register
+  name: Login-Andrei
   type: http
-  seq: 1
+  seq: 2
 
 http:
   method: POST
-  url: "{{baseUrl}}/auth/register"
+  url: "{{baseUrl}}/auth/login"
   body:
     type: json
     data: |-
       {
-        "name": "andreirusu",
         "email": "andreirusu@example.com",
         "password": "andreietare123!"
       }
-  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && res.body?.token) {
+          bru.setEnvVar("token", res.body.token);
+        }
 
 settings:
   encodeUrl: true

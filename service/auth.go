@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,10 +32,9 @@ const (
 )
 
 var (
+	ErrEmailAlreadyInUse = errors.New("email already in use")
 	ErrIncorrectPassword = errors.New("incorrect password")
-	ErrInvalidName       = fmt.Errorf("name must be between %d and %d characters", minNameLen, maxNameLen)
-	ErrInvalidEmail      = errors.New("invalid email address")
-	ErrInvalidPassword   = fmt.Errorf("password must be between %d and %d bytes", minPasswordBytes, maxPasswordBytes)
+	JWTSigningMethod     = jwt.SigningMethodHS256
 )
 
 type AuthService struct {
@@ -54,15 +54,16 @@ func (s *AuthService) Register(ctx context.Context, name, email, password string
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	// TODO: Validation library
+
 	if nameLen := utf8.RuneCountInString(name); nameLen < minNameLen || nameLen > maxNameLen {
-		return model.User{}, ErrInvalidName
+		return model.User{}, fmt.Errorf("%w: name must be between %d and %d characters", ErrInvalidField, minNameLen, maxNameLen)
 	}
 	if len(password) < minPasswordBytes || len(password) > maxPasswordBytes {
-		return model.User{}, ErrInvalidPassword
+		return model.User{}, fmt.Errorf("%w: password must be between %d and %d bytes", ErrInvalidField, minPasswordBytes, maxPasswordBytes)
 	}
 	addr, err := mail.ParseAddress(email)
 	if err != nil || addr.Address != email || len(email) > maxEmailLen {
-		return model.User{}, ErrInvalidEmail
+		return model.User{}, fmt.Errorf("%w: email address", ErrInvalidField)
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
@@ -77,35 +78,40 @@ func (s *AuthService) Register(ctx context.Context, name, email, password string
 		CreatedAt:    time.Now(),
 	}
 
-	if err := s.repo.Create(ctx, &user); err != nil {
+	created, err := s.repo.Create(ctx, user)
+	if err != nil {
+		if errors.Is(err, repository.ErrDuplicateEmail) {
+			return model.User{}, ErrEmailAlreadyInUse
+		}
 		return model.User{}, err
 	}
 
-	return user, nil
+	return created, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, email, password string) (model.User, string, error) {
+func (s *AuthService) Login(ctx context.Context, email, password string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	user, err := s.repo.FindByEmail(ctx, email)
+	user, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
 		// TODO: Compare dummy password hash?
-		return model.User{}, "", err
+		return "", err
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		return model.User{}, "", ErrIncorrectPassword
+		return "", ErrIncorrectPassword
 	}
 
-	unsignedToken := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"sub": user.ID,
-		"iat": time.Now().Unix(),
-		"exp": time.Now().Add(jwtTTL).Unix(),
+	timeNow := time.Now()
+	unsignedToken := jwt.NewWithClaims(JWTSigningMethod, jwt.MapClaims{
+		"sub": strconv.Itoa(user.ID),
+		"iat": timeNow.Unix(),
+		"exp": timeNow.Add(jwtTTL).Unix(),
 	})
 	token, err := unsignedToken.SignedString(s.jwtSecret)
 	if err != nil {
-		return model.User{}, "", err
+		return "", err
 	}
 
-	return user, token, nil
+	return token, nil
 }

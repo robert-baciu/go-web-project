@@ -3,16 +3,10 @@ package repository
 
 import (
 	"context"
-	"errors"
 
 	"gorm.io/gorm"
 
 	"bitswap/model"
-)
-
-var (
-	ErrUserNotFound      = errors.New("user not found")
-	ErrEmailAlreadyInUse = errors.New("email already in use")
 )
 
 type UserRepository struct {
@@ -23,25 +17,19 @@ func NewUserRepository(db *gorm.DB) *UserRepository {
 	return &UserRepository{db: db}
 }
 
-func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
-	err := r.db.WithContext(ctx).Create(user).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return ErrEmailAlreadyInUse
-		}
-		return err
+func (r *UserRepository) Create(ctx context.Context, user model.User) (model.User, error) {
+	if err := r.db.WithContext(ctx).Create(&user).Error; err != nil {
+		return model.User{}, translateError(err)
 	}
 
-	return nil
+	return user, nil
 }
 
-func (r *UserRepository) FindByEmail(ctx context.Context, email string) (model.User, error) {
+func (r *UserRepository) GetByEmail(ctx context.Context, email string) (model.User, error) {
 	var user model.User
-
-	err := r.db.WithContext(ctx).Where("email = ?", email).First(&user).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return model.User{}, ErrUserNotFound
+	if err := r.db.WithContext(ctx).Where("email = ?", email).First(&user).Error; err != nil {
+		return model.User{}, translateError(err)
 	}
 
-	return user, err
+	return user, nil
 }

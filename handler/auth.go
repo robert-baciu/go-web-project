@@ -4,6 +4,7 @@ package handler
 import (
 	"net/http"
 
+	"bitswap/middleware"
 	"bitswap/service"
 
 	"github.com/gin-gonic/gin"
@@ -19,19 +20,18 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 
 type registerRequest struct {
 	Name     string `json:"name" binding:"required"`
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
+	Email    string `json:"email" binding:"required"`
+	Password string `json:"password" binding:"required"`
 }
 
 type loginRequest struct {
-	Email    string `json:"email" binding:"required,email"`
+	Email    string `json:"email" binding:"required"`
 	Password string `json:"password" binding:"required"`
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req registerRequest
-	if c.ShouldBindJSON(&req) != nil {
-		handleError(c, ErrInvalidRequestBody)
+	if bindJSON(c, &req) {
 		return
 	}
 
@@ -45,18 +45,20 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req loginRequest
-	if c.ShouldBindJSON(&req) != nil {
-		handleError(c, ErrInvalidRequestBody)
+	if bindJSON(c, &req) {
 		return
 	}
 
-	token, user, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
+	token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
 	if handleError(c, err) {
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"token": token,
-		"user":  user,
 	})
+}
+
+func (h *AuthHandler) Test(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"id": middleware.GetUserID(c)})
 }

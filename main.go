@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"bitswap/handler"
+	"bitswap/middleware"
 	"bitswap/repository"
 	"bitswap/service"
 )
@@ -27,10 +28,11 @@ func main() {
 		log.Fatal("DB_PATH environment variable is required")
 	}
 
-	jwtSecret := os.Getenv("JWT_SECRET")
-	if jwtSecret == "" {
+	jwtSecretEnv := os.Getenv("JWT_SECRET")
+	if jwtSecretEnv == "" {
 		log.Fatal("JWT_SECRET environment variable is required")
 	}
+	jwtSecret := []byte(jwtSecretEnv)
 
 	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
 		TranslateError: true,
@@ -43,6 +45,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to get sql.DB: %v", err)
 	}
+
+	sqlDB.SetMaxOpenConns(1)
 
 	goose.SetBaseFS(embedMigrations)
 	if err := goose.SetDialect("sqlite3"); err != nil {
@@ -59,16 +63,29 @@ func main() {
 	}
 
 	userRepo := repository.NewUserRepository(db)
+	listingRepo := repository.NewListingRepository(db)
 
-	authSvc := service.NewAuthService(userRepo, []byte(jwtSecret))
-	authHandler := handler.NewAuthHandler(authSvc)
+	authSvc := service.NewAuthService(userRepo, jwtSecret)
+	listingSvc := service.NewListingService(listingRepo)
 
-	r.POST("/auth/register", authHandler.Register)
-	r.POST("/auth/login", authHandler.Login)
+	authHndl := handler.NewAuthHandler(authSvc)
+	listingHndl := handler.NewListingHandler(listingSvc)
+
+	auth := middleware.Auth(jwtSecret)
+
+	r.POST("/auth/register", authHndl.Register)
+	r.POST("/auth/login", authHndl.Login)
+	r.GET("/auth/test", auth, authHndl.Test)
+
+	// GET /listings
+	r.POST("/listings", auth, listingHndl.Create)
+	r.GET("/listings/:id", listingHndl.GetByID)
+	// PATCH /listings/:id
+	r.DELETE("/listings/:id", auth, listingHndl.Delete)
+
+	// DELETE /users/me
 
 	if err := r.Run(":8080"); err != nil {
 		log.Fatal(err)
 	}
 }
-
-// TODO: src/ directory
